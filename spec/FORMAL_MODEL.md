@@ -1,11 +1,11 @@
 # CBOR-LD-ex: Formal Data Model Specification
 
-**Version:** 0.4.6-draft  
-**Date:** 2026-04-16  
+**Version:** 0.4.6  
+**Date:** 2026-11-24  
 **Authors:** Muntaser Syed  
 **Status:** Working Draft — batch bit-width range normative (v0.4.5 → v0.4.6)  
 **Parent Project:** jsonld-ex (https://pypi.org/project/jsonld-ex/)  
-**Target Venue:** IETF 125 Hackathon, March 14–15 2026  
+**Target Venue:** IETF 128 Hackathon, March 6–7, 2027  
 
 ---
 
@@ -37,7 +37,7 @@ CBOR-LD-ex extends the existing CBOR-LD specification (a compact binary encoding
 |---|---|
 | JSON-LD 1.1 (W3C Rec) | Abstract data model origin; CBOR-LD-ex documents are valid JSON-LD when decoded |
 | CBOR (RFC 8949) | Wire encoding; CBOR-LD-ex payloads are valid CBOR |
-| CBOR-LD (W3C CG Draft) | Context compression mechanism; CBOR-LD-ex extends CBOR-LD with tagged annotation blocks |
+| CBOR-LD 1.0 (W3C Working Draft, JSON-LD WG) | Context compression mechanism; CBOR-LD-ex extends CBOR-LD with tagged annotation blocks |
 | CoAP (RFC 7252) | Primary transport protocol for constrained environments |
 | Subjective Logic (Jøsang 2016) | Theoretical foundation for opinion representation and composition |
 | jsonld-ex (Syed et al. 2026) | Reference implementation; compliance algebra, SL network, and MQTT/CBOR-LD modules |
@@ -66,7 +66,7 @@ And applying the standard CBOR-LD-to-JSON-LD decompression `δ`:
 
 **Consequence:** A parser that understands only CBOR-LD can decode any CBOR-LD-ex message by ignoring unknown CBOR tags. A parser that understands only JSON-LD can decode the fully decompressed form. Information loss under stripping is limited to the annotation `α` — the data content `(s, p, o)` is fully preserved.
 
-**Formal requirement:** CBOR-LD-ex annotations MUST be encoded as CBOR tagged byte strings (Major Type 6 + Major Type 2) using tag numbers from the "First Come First Served" range (≥ 256) or the experimental range. Standard CBOR-LD parsers MUST be able to skip these tags without parsing failure per RFC 8949 §3.4 (tags on unrecognized tag numbers are ignored by well-behaved decoders).
+**Formal requirement:** CBOR-LD-ex annotations MUST be encoded as CBOR tagged byte strings (Major Type 6 + Major Type 2) using a tag number registered under the "First Come First Served" policy of RFC 8949 §9.2 (tag numbers 32768 and above). Standard CBOR-LD parsers MUST be able to skip these tags without parsing failure per RFC 8949 §3.4 (tags on unrecognized tag numbers are ignored by well-behaved decoders).
 
 ### Axiom 2: Algebraic Closure (The Composition Property)
 
@@ -1292,23 +1292,71 @@ Code `1111` allows future extension beyond 16 operators via a follow-on byte.
 CBOR-LD-ex annotation blocks are wrapped in CBOR tagged byte strings:
 
 ```
-Tag(TBD_CBORLD_EX) → byte string (bit-packed annotation per §5.1)
+Tag(60100) → byte string (bit-packed annotation per §5.1)
 ```
 
-The tag number SHALL be registered in the IANA CBOR Tags registry under the "First Come First Served" policy. For experimental/hackathon use, tag numbers in the range 65536–15309735 (unassigned) MAY be used.
+**Registration.** The tag number 60100 is proposed for registration in the
+IANA CBOR Tags registry under the "First Come First Served" policy
+(RFC 8949 §9.2), which governs tag numbers 32768 and above. The value was
+verified unassigned against the registry on 2026-11-24. Until that
+registration is complete, 60100 is a proposed value, not an assigned one:
+this specification claims no reservation on it, and a conflicting First
+Come First Served registration by another party would require a different
+value to be selected.
 
-**Proposed tag number for hackathon:** `60000` (experimental).
+**Prior experimental value.** Early implementations used the tag value
+60000 on an unregistered basis. That value is registered in the IANA CBOR
+Tags registry to an unrelated use (attestation evidence data for Intel
+TEE, with data item type array). Implementations MUST NOT use 60000 for
+CBOR-LD-ex annotation blocks.
 
-**Interoperability with standard CBOR-LD parsers:** Per RFC 8949 §3.4, a CBOR decoder encountering an unrecognized tag "can present both the tag number and the tag content to the application." A standard CBOR-LD parser will see `Tag(60000, byte_string)` and either ignore it (well-behaved) or present the raw bytes. In either case, the surrounding CBOR-LD content is unaffected — satisfying Axiom 1.
+**Formal requirement:** CBOR-LD-ex annotations MUST be encoded as CBOR
+tagged byte strings (Major Type 6 + Major Type 2) carrying the registered
+tag number. Private experimentation with unregistered tag values SHOULD
+follow the guidance of RFC 8949 §9.2, which directs experimental use to
+the range 9223372036854775808 to 18446744073709551615, so that experiments
+cannot collide with values a later First Come First Served registration
+may assign.
+
+**Interoperability with standard CBOR-LD parsers:** Per RFC 8949 §3.4, a
+CBOR decoder encountering an unrecognized tag "can present both the tag
+number and the tag content to the application." A standard CBOR-LD parser
+will see `Tag(60100, byte_string)` and either ignore it (well-behaved) or
+present the raw bytes. In either case, the surrounding CBOR-LD content is
+unaffected, satisfying Axiom 1.
 
 **Message structure:**
 
 ```
 CBOR-LD-ex message = standard CBOR-LD document
-                   + Tag(60000) → byte string (annotation block)
+                   + Tag(60100) → byte string (annotation block)
 ```
 
-The annotation block is a **sibling** of the data content in the CBOR map, keyed by the protocol-defined integer term ID `60000` (matching the CBOR tag number). CBOR-LD maps ALL vocabulary terms to integers on the wire — string keys never appear. The string `"@annotation"` is used only in JSON-LD text representations, never on the CBOR wire. CBOR encoding cost: 3 bytes (major type 0, additional info 25, 2-byte value). Compare to `"@annotation"` as a CBOR text string: 12 bytes.
+**The map key is not the tag.** The annotation block is a **sibling** of
+the data content in the CBOR map, keyed by the protocol-defined integer
+term ID `60100`. A CBOR-LD term ID and a CBOR tag are different kinds of
+identifier with different assignment authorities: term IDs are assigned
+by this specification within the CBOR-LD-ex term space, while tag numbers
+are assigned by IANA registration. The term ID and the tag number
+coincide numerically in this revision as an implementation convenience,
+so that a single constant serves both roles in the reference
+implementation. The coincidence is not a rule of the protocol. A future
+revision MAY change either value without changing the other, and decoders
+MUST NOT derive the term ID from the tag number or the tag number from
+the term ID.
+
+CBOR-LD maps ALL vocabulary terms to integers on the wire; string keys
+never appear. The string `"@annotation"` is used only in JSON-LD text
+representations, never on the CBOR wire. CBOR encoding cost of the key:
+3 bytes (major type 0, additional info 25, 2-byte value). Compare to
+`"@annotation"` as a CBOR text string: 12 bytes.
+
+**Scope of the registration.** The CBOR Tags registration covers the tag
+number only. It does not assign, reserve, or imply any value in any other
+registry. In particular, the CoAP Content-Format used to carry CBOR-LD-ex
+payloads belongs to the separate CoAP Content-Formats registry and
+requires its own registration (§10.3); neither registration implies the
+other.
 
 ---
 
@@ -1845,13 +1893,42 @@ CoAP (RFC 7252) is the primary transport for constrained networks (802.15.4, Thr
 
 **Payload:** The CoAP response payload is the raw CBOR-LD-ex codec output — identical to the MQTT payload.
 
-**Content-Format:** CBOR-LD-ex uses Content-Format ID `60000` (experimental range, matching the CBOR tag number):
+**Content-Format:** CBOR-LD-ex payloads carried in CoAP require a
+Content-Format ID from the CoAP Content-Formats registry. That registry
+is independent of the CBOR Tags registry: the tag registration in §5.3
+assigns no Content-Format value, and a Content-Format registration would
+assign no tag.
+
+**Registration procedure.** The registration procedures for the CoAP
+Content-Formats registry were updated by RFC 9876 and no longer match
+the ranges originally printed in RFC 7252 §12.3. Under the current
+procedures, values from 33000 to 64997 are assigned by Expert Review. A
+First Come First Served sub-range exists only from 20000 to 32999, and
+only where the media type is registered (or approved for registration)
+in the Media Types registry, carries no parameters, has an empty Content
+Coding, and is not already used in the Content-Formats registry. The
+experimental range of the registry is 65000 to 65535.
+
+**Formal requirement:** A Content-Format ID for CBOR-LD-ex SHALL be
+requested from IANA as a registration separate from the CBOR tag
+request, under the procedure applicable to the requested value at the
+time of the request. CBOR-LD-ex has no registered media type. Where the
+applicable procedure requires one, a media type decision, and any media
+type registration it entails, MUST precede the Content-Format request.
+No Content-Format value is proposed by this revision.
+
+Current implementations use `60000` on an unregistered basis for
+development and hackathon purposes. That value is not an experimental
+ID: it falls in the Expert Review range (33000 to 64997), and it MUST
+NOT be described as an experimental ID or as an assigned ID.
 
 ```
-Content-Format: 60000
+Content-Format: 60000 (unregistered; in use for development only)
 ```
 
-Standard CBOR is Content-Format `60`. CBOR-LD does not yet have an assigned Content-Format ID. The experimental ID `60000` is used for development and hackathon purposes.
+Unregistered use carries the collision risk that attaches to any
+unregistered value. Standard CBOR is Content-Format `60`. CBOR-LD does
+not yet have an assigned Content-Format ID.
 
 **802.15.4 frame fit:** The 802.15.4 MAC layer has an MTU of 127 bytes. With a minimal CoAP NON message overhead of approximately 16 bytes, the maximum CBOR-LD-ex payload that fits in a single frame is:
 
@@ -1937,7 +2014,7 @@ The benchmark compares six encoding strategies for the same IoT document + annot
 3. **Our CBOR-LD (data only)** — full key+value compression, no annotation
 4. **jsonld-ex CBOR-LD + annotation** — annotation embedded as JSON inside CBOR
 5. **Our CBOR-LD + CBOR annotation** — same info as CBOR-LD-ex, CBOR key-value encoding
-6. **CBOR-LD-ex** — bit-packed annotation with Tag(60000)
+6. **CBOR-LD-ex** — bit-packed annotation with Tag(60100)
 
 Across 38 scenarios (4 document profiles × 12 annotation configurations, realistic pairing):
 
@@ -2118,8 +2195,8 @@ Byte 3: â = Q_8(0.50) = round(0.50 × 255) = 128
 Total annotation: 4 bytes (1 header + 3 opinion).
 ```
 
-Wrapped in CBOR: `Tag(60000, <4-byte annotation>)` — approximately 7 bytes with CBOR framing.
-Annotation map key: integer `60000` (3 CBOR bytes), not string `"@annotation"` (12 CBOR bytes).
+Wrapped in CBOR: `Tag(60100, <4-byte annotation>)` — approximately 7 bytes with CBOR framing.
+Annotation map key: integer `60100` (3 CBOR bytes), not string `"@annotation"` (12 CBOR bytes).
 
 **Total CBOR-LD-ex message: ~37–42 bytes** (CBOR-LD data + CBOR-LD-ex annotation).
 **Compared to JSON-LD: ~280 bytes.**
@@ -2145,7 +2222,7 @@ CBOR-LD-ex is >10× smaller than CBOR-LD for the same annotation content, and ~3
 - Shelby, Z. et al. (2014). RFC 7252: The Constrained Application Protocol (CoAP). IETF.
 - Selander, G. et al. (2019). RFC 8613: Object Security for Constrained RESTful Environments (OSCORE). IETF.
 - Rescorla, E. et al. (2022). RFC 9147: The Datagram Transport Layer Security (DTLS) Protocol Version 1.3. IETF.
-- Longley, D. and Sporny, M. (2024). CBOR-LD. W3C Community Group Draft.
+- Longley, D. and Sporny, M. CBOR-LD 1.0. W3C First Public Working Draft, JSON-LD Working Group, 28 April 2026.
 - Sporny, M. et al. (2020). JSON-LD 1.1. W3C Recommendation.
 - Syed, M., Silaghi, M., Abujar, S., and Alssadi, R. (2026). A Compliance Algebra: Modeling Regulatory Uncertainty with Subjective Logic. Working paper.
 - Syed, M. et al. (2026). jsonld-ex: JSON-LD 1.2 Extensions for AI/ML Data Exchange. PyPI.
