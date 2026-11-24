@@ -60,9 +60,13 @@ from jsonld_ex.mqtt import to_mqtt_payload as jex_to_mqtt_payload
 # Constants
 # =====================================================================
 
-# CoAP Content-Format ID for CBOR-LD-ex (experimental range).
-# Standard CBOR is 60, CBOR-LD does not yet have an assigned ID.
-# We use 60000, matching our CBOR tag number, in the experimental range.
+# CoAP Content-Format ID for CBOR-LD-ex: 60000, UNREGISTERED, in use
+# for development only. Under RFC 9876 the range 33000-64997 is Expert
+# Review; 60000 is not an experimental-range ID (that range is
+# 65000-65535) and it has no relation to the CBOR tag (60100, §5.3).
+# Standard CBOR is 60; CBOR-LD does not yet have an assigned ID. A
+# Content-Format request will follow registration of the media type
+# application/vnd.cbor-ld-ex.
 COAP_CONTENT_FORMAT_CBOR_LD_EX = 60000
 
 # 802.15.4 MTU (bytes)

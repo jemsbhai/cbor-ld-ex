@@ -234,7 +234,7 @@ def _build_registry(doc: dict, dataset: str) -> ContextRegistry:
     cfg = _DATASET_JSONLD[dataset]
 
     # Key map: every key in the doc -> sequential integers.
-    # Start at 0; skip ANNOTATION_TERM_ID (60000).
+    # Start at 0; skip ANNOTATION_TERM_ID (60100).
     key_map = {}
     code = 0
     for key in doc:

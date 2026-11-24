@@ -2,7 +2,7 @@
 Phase 6 tests: Full CBOR-LD-ex codec — encode/decode pipeline and payload comparison.
 
 Tests are derived from FORMAL_MODEL.md:
-  - §5.3: Full message structure (CBOR-LD data + Tag(60000) annotation)
+  - §5.3: Full message structure (CBOR-LD data + Tag(60100) annotation)
   - Appendix C: Worked example (JSON-LD → CBOR-LD → CBOR-LD-ex comparison)
   - Axiom 1: Full-stack stripping property
   - Axiom 2: Algebraic closure through encode/decode
@@ -211,7 +211,7 @@ class TestContextRegistry:
             )
 
     def test_annotation_term_id_reserved(self):
-        """ANNOTATION_TERM_ID (60000) is reserved and cannot be used."""
+        """ANNOTATION_TERM_ID (60100) is reserved and cannot be used."""
         with pytest.raises(ValueError, match="reserved"):
             ContextRegistry(key_map={"@annotation": ANNOTATION_TERM_ID})
         with pytest.raises(ValueError, match="reserved"):
@@ -322,13 +322,13 @@ class TestTier1Codec:
     def test_encode_size_appendix_c(self):
         """Full key+value compression with integer annotation key.
 
-        With the protocol-defined integer annotation key (60000, 3 CBOR
+        With the protocol-defined integer annotation key (60100, 3 CBOR
         bytes) instead of a string key ("@annotation", 12 bytes), the
         framing overhead is dramatically reduced.
 
         Annotation wire cost breakdown:
-          - Map key: 3 bytes (CBOR integer 60000)
-          - Tag(60000) framing: 4 bytes
+          - Map key: 3 bytes (CBOR integer 60100)
+          - Tag(60100) framing: 4 bytes
           - Annotation payload: 4 bytes (1-byte header + 3-byte opinion)
           - Total: 11 bytes for ~30 bits of semantic information
 
@@ -572,7 +572,7 @@ class TestAxiom1FullStack:
         encoded = encode(APPENDIX_C_DOC, APPENDIX_C_ANNOTATION)
         cbor_map = cbor2.loads(encoded)
 
-        # Remove the annotation term ID (integer key 60000)
+        # Remove the annotation term ID (integer key 60100)
         stripped = {
             k: v for k, v in cbor_map.items()
             if k != ANNOTATION_TERM_ID
@@ -607,7 +607,7 @@ class TestAxiom1FullStack:
         assert decompressed["observedAt"] == "2026-03-12T10:00:00Z"
 
     def test_standard_cbor_parser_ignores_tag(self):
-        """A standard CBOR parser sees Tag(60000) and does not fail.
+        """A standard CBOR parser sees Tag(60100) and does not fail.
 
         Per RFC 8949 §3.4: unrecognized tags are presented alongside
         their content. The parser doesn't crash.

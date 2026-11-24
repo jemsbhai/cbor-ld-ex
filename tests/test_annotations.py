@@ -3,7 +3,7 @@ Phase 3 tests: Annotation assembly and CBOR tag wrapping.
 
 Tests are derived from FORMAL_MODEL.md:
   - §3.4 Definition 6: Annotation algebraic type
-  - §5.3: CBOR Tag(60000) integration
+  - §5.3: CBOR Tag(60100) integration
   - Axiom 1: Stripping property (backward compatibility)
   - Appendix C: Worked example (5-byte Tier 1 message)
 
@@ -235,15 +235,15 @@ class TestTier3Annotation:
 
 
 # ---------------------------------------------------------------------------
-# 4. CBOR Tag(60000) wrapping — §5.3
+# 4. CBOR Tag(60100) wrapping — §5.3
 # ---------------------------------------------------------------------------
 
 class TestCborTagWrapping:
     """CBOR Tag integration per §5.3."""
 
     def test_tag_number(self):
-        """Tag number is 60000 (experimental, per §5.3)."""
-        assert CBOR_TAG_CBORLD_EX == 60000
+        """Tag number is 60100 (proposed for FCFS registration, per §5.3)."""
+        assert CBOR_TAG_CBORLD_EX == 60100
 
     def test_wrap_produces_valid_cbor(self):
         """wrap_cbor_tag output is valid CBOR."""
@@ -253,7 +253,7 @@ class TestCborTagWrapping:
         # Must be parseable by cbor2
         decoded = cbor2.loads(tagged)
         assert isinstance(decoded, cbor2.CBORTag)
-        assert decoded.tag == 60000
+        assert decoded.tag == 60100
 
     def test_wrap_unwrap_roundtrip(self):
         """wrap → strip recovers original bytes."""
@@ -277,14 +277,14 @@ class TestCborTagWrapping:
 class TestAxiom1Stripping:
     """Axiom 1: every CBOR-LD-ex message is valid CBOR-LD when stripped.
 
-    At the annotation level, this means: strip Tag(60000) from the
+    At the annotation level, this means: strip Tag(60100) from the
     annotation block, and the remaining CBOR content is unaffected.
-    A CBOR parser that doesn't know tag 60000 can still parse the
+    A CBOR parser that doesn't know tag 60100 can still parse the
     message — it just ignores the tag per RFC 8949 §3.4.
     """
 
     def test_tag_ignorable_by_standard_cbor_parser(self):
-        """A standard CBOR decoder sees Tag(60000, byte_string).
+        """A standard CBOR decoder sees Tag(60100, byte_string).
 
         Per RFC 8949 §3.4, unrecognized tags are presented with their
         content — the parser does not fail.
@@ -302,7 +302,7 @@ class TestAxiom1Stripping:
         # Standard cbor2 decoder handles unknown tags gracefully
         decoded = cbor2.loads(tagged)
         assert isinstance(decoded, cbor2.CBORTag)
-        assert decoded.tag == 60000
+        assert decoded.tag == 60100
         # The content is the raw annotation bytes
         assert decoded.value == ann_bytes
 

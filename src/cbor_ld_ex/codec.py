@@ -10,11 +10,13 @@ Ties Phases 1–3 together into a complete message format:
 Wire format (§5.3):
   CBOR map = {
     ...data fields (context-compressed to integer keys/values)...,
-    ANNOTATION_TERM_ID: Tag(60000, annotation_bytes)
+    ANNOTATION_TERM_ID: Tag(60100, annotation_bytes)
   }
 
-  ANNOTATION_TERM_ID is a protocol-defined integer key (60000, matching
-  the tag number). CBOR-LD maps ALL vocabulary terms to integers on the
+  ANNOTATION_TERM_ID is a protocol-defined integer key (60100). It
+  coincides numerically with the CBOR tag number as an implementation
+  convenience; per §5.3 the term ID and the tag are distinct
+  identifiers, and neither is derived from the other. CBOR-LD maps ALL vocabulary terms to integers on the
   wire — string keys never appear. The annotation is no exception.
 
 Compression analysis (§11): information-theoretic bit-level efficiency.
@@ -61,16 +63,18 @@ from cbor_ld_ex.security import (
 
 # Wire-level integer key for the annotation block in the CBOR map.
 # CBOR-LD maps all vocabulary terms to integers — string keys never
-# appear on the wire. The annotation term ID matches the CBOR tag
-# number for self-documentation: 60000.
+# appear on the wire. The annotation term ID coincides numerically
+# with the CBOR tag number (60100) as an implementation convenience.
+# Per §5.3 they are distinct identifiers with different assignment
+# authorities; neither is derived from the other.
 #
 # CBOR encoding cost: 3 bytes (major type 0, additional info 25,
 # 2-byte value). Compare to "@annotation" string: 12 bytes.
 #
-# The Tag(60000) wrapper on the value is still required per Axiom 1:
+# The Tag(60100) wrapper on the value is still required per Axiom 1:
 # RFC 8949 §3.4 says standard CBOR parsers skip unrecognized tags,
 # so the annotation is ignorable by parsers that don't understand it.
-ANNOTATION_TERM_ID = CBOR_TAG_CBORLD_EX  # 60000
+ANNOTATION_TERM_ID = CBOR_TAG_CBORLD_EX  # 60100
 
 # JSON-LD level key name — used only in JSON-LD text representations,
 # never on the CBOR wire.
@@ -182,12 +186,12 @@ def encode(
     Wire structure:
       CBOR map = {
         ...data fields (integer keys if registry provided)...,
-        ANNOTATION_TERM_ID: Tag(60000, annotation_bytes)
+        ANNOTATION_TERM_ID: Tag(60100, annotation_bytes)
       }
 
     The annotation key is ALWAYS the protocol-defined integer term ID
-    (60000). CBOR-LD encodes all vocabulary terms as integers — string
-    keys never appear on the wire. The Tag(60000) wrapper on the value
+    (60100). CBOR-LD encodes all vocabulary terms as integers — string
+    keys never appear on the wire. The Tag(60100) wrapper on the value
     ensures Axiom 1 compliance: standard CBOR parsers skip unknown tags.
     """
     if context_registry is not None:
@@ -637,7 +641,7 @@ def payload_comparison(
       - CBOR-LD (with annotation): data + annotation as standard CBOR
         key-value pairs. THE FAIR COMPARISON — same information as
         CBOR-LD-ex but without bit-packing.
-      - CBOR-LD-ex: data + bit-packed annotation with Tag(60000).
+      - CBOR-LD-ex: data + bit-packed annotation with Tag(60100).
 
     Bit-level (annotation-only analysis):
       - Shannon information content (theoretical minimum).

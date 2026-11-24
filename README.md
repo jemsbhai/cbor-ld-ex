@@ -223,7 +223,7 @@ All three axioms are verified by cross-cutting property tests including exhausti
 |--------|---------|
 | `opinions.py` | Constrained quantization codec (Theorems 1–3) |
 | `headers.py` | Tier-dependent header encoding/decoding (§5) |
-| `annotations.py` | Annotation assembly + CBOR Tag(60000) + extensions |
+| `annotations.py` | Annotation assembly + CBOR Tag(60100) + extensions |
 | `temporal.py` | Bit-packed decay, log-scale half-life, expiry/review triggers |
 | `security.py` | Annotation digests, Byzantine metadata, provenance chains |
 | `codec.py` | Full encode/decode pipeline, `ContextRegistry`, Shannon bit analysis |

@@ -248,7 +248,7 @@ class TestAxiom1BackwardCompatibility:
         assert isinstance(raw_map, dict), "CBOR-LD-ex must decode to a CBOR map"
 
         # Step 3: Strip annotation (sigma function)
-        # The annotation key is ANNOTATION_TERM_ID (60000).
+        # The annotation key is ANNOTATION_TERM_ID (60100).
         # A standard CBOR-LD parser doesn't know this key — it ignores it.
         stripped = {k: v for k, v in raw_map.items() if k != ANNOTATION_TERM_ID}
 
@@ -276,9 +276,9 @@ class TestAxiom1BackwardCompatibility:
     @given(ann=any_annotation_strategy())
     @settings(max_examples=100, deadline=None)
     def test_axiom1_annotation_tag_is_ignorable(self, ann):
-        """CBOR Tag(60000) is ignorable per RFC 8949 §3.4.
+        """CBOR Tag(60100) is ignorable per RFC 8949 §3.4.
 
-        A CBOR parser that doesn't understand tag 60000 must present
+        A CBOR parser that doesn't understand tag 60100 must present
         the tag number AND content — it must not fail. We verify that
         the tagged annotation round-trips through standard CBOR encoding.
         """

@@ -2,7 +2,7 @@
 Annotation assembly and CBOR tag wrapping for CBOR-LD-ex.
 
 Combines headers (§5) and opinion payloads (§4) into complete
-annotation blocks, and wraps them in CBOR Tag(60000) per §5.3.
+annotation blocks, and wraps them in CBOR Tag(60100) per §5.3.
 
 Wire structure:
   [header bytes][opinion bytes if has_opinion][extension bytes if present]
@@ -11,7 +11,7 @@ Extensions are detected by remaining bytes after header + opinion.
 Zero cost when absent.
 
 CBOR integration (§5.3):
-  Tag(60000) → byte string (annotation block)
+  Tag(60100) → byte string (annotation block)
 """
 
 from dataclasses import dataclass
@@ -39,7 +39,7 @@ from cbor_ld_ex.temporal import (
     decode_extensions,
 )
 
-CBOR_TAG_CBORLD_EX = 60000
+CBOR_TAG_CBORLD_EX = 60100
 
 # Map PrecisionMode to the int values expected by opinions.py
 _PRECISION_MAP = {
@@ -155,9 +155,9 @@ def decode_annotation(data: bytes) -> Annotation:
 
 
 def wrap_cbor_tag(annotation_bytes: bytes) -> bytes:
-    """Wrap annotation bytes in CBOR Tag(60000) per §5.3.
+    """Wrap annotation bytes in CBOR Tag(60100) per §5.3.
 
-    Returns CBOR-encoded Tag(60000, byte_string).
+    Returns CBOR-encoded Tag(60100, byte_string).
     Per RFC 8949 §3.4, a CBOR decoder encountering an unrecognized
     tag presents both the tag number and content — standard parsers
     will not fail on this.
@@ -167,9 +167,9 @@ def wrap_cbor_tag(annotation_bytes: bytes) -> bytes:
 
 
 def strip_cbor_tag(tagged_data: bytes) -> bytes:
-    """Strip CBOR Tag(60000), returning the raw annotation bytes.
+    """Strip CBOR Tag(60100), returning the raw annotation bytes.
 
-    Raises ValueError if the data is not tagged with 60000.
+    Raises ValueError if the data is not tagged with 60100.
     This implements the stripping function σ from Axiom 1.
     """
     decoded = cbor2.loads(tagged_data)

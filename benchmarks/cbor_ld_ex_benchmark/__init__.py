@@ -472,7 +472,7 @@ def build_context_registry(doc: dict) -> ContextRegistry:
     The integer code ranges are chosen to avoid collisions:
       - Key codes: 1 .. N (where N = number of keys, typically < 20)
       - Value codes: 500 .. 500+M (where M = number of vocabulary values)
-      - Neither range includes ANNOTATION_TERM_ID (60000)
+      - Neither range includes ANNOTATION_TERM_ID (60100)
 
     Args:
         doc: JSON-LD document whose keys and vocabulary values to map.
