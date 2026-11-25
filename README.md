@@ -20,7 +20,7 @@ Built on [jsonld-ex](https://pypi.org/project/jsonld-ex/) and its compliance alg
 - **Security primitives** — annotation digests, Byzantine fusion metadata, chained provenance (16 bytes per entry, zero waste)
 - **Transport-agnostic** — identical payloads over MQTT and CoAP
 - **Three formal axioms** — backward compatibility, algebraic closure, quantization correctness
-- **968 tests** including exhaustive 8-bit verification (32,896 pairs), Hypothesis property tests, batch compression verification, benchmark reproducibility, and end-to-end simulation
+- **1,175 tests** including exhaustive 8-bit verification (32,896 pairs), Hypothesis property tests, batch compression verification, benchmark reproducibility, and end-to-end simulation
 
 ## 6-Way Encoding Benchmark
 
@@ -272,6 +272,7 @@ cborldex/
 │   ├── test_stream.py        # 18 tests — stateful delta reconstruction, keyframe mandate
 │   ├── test_benchmark.py     # 121 tests — publication-quality evaluation framework
 │   ├── test_simulation.py    # 50 tests — Tier 1→2→3 end-to-end pipeline
+│   ├── test_real_data.py     # 207 tests — real-data experiment harness
 │   └── test_transport.py     # 24 tests — MQTT, CoAP, 6-way benchmark
 ├── spec/
 │   ├── FORMAL_MODEL.md       # Formal specification v0.4.6-draft
@@ -283,7 +284,7 @@ cborldex/
 └── LICENSE
 ```
 
-**968 tests total**, all passing.
+**1,175 tests total**, all passing.
 
 ## References
 
