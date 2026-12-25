@@ -368,13 +368,18 @@ def decode_extensions(data: bytes) -> ExtensionBlock:
     """
     r = _BitReader(data)
 
-    has_temporal = bool(r.read(1))
-    has_triggers = bool(r.read(1))
+    def read(width: int) -> int:
+        if r.remaining < width:
+            raise ValueError("Truncated temporal or trigger extension")
+        return r.read(width)
+
+    has_temporal = bool(read(1))
+    has_triggers = bool(read(1))
 
     temporal = None
     if has_temporal:
-        decay_fn = r.read(2)
-        half_life_encoded = r.read(8)
+        decay_fn = read(2)
+        half_life_encoded = read(8)
         temporal = TemporalBlock(
             decay_fn=decay_fn,
             half_life_encoded=half_life_encoded,
@@ -382,13 +387,15 @@ def decode_extensions(data: bytes) -> ExtensionBlock:
 
     triggers = None
     if has_triggers:
-        trigger_count = r.read(3)
+        trigger_count = read(3)
+        if trigger_count == 0:
+            raise ValueError("Empty trigger list is invalid")
         triggers = []
         for _ in range(trigger_count):
-            trigger_type = r.read(2)
+            trigger_type = read(2)
             parameter = 0
             if _trigger_has_payload(trigger_type):
-                parameter = r.read(8)
+                parameter = read(8)
             triggers.append(Trigger(
                 trigger_type=trigger_type,
                 parameter=parameter,

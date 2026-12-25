@@ -15,6 +15,7 @@ CBOR integration (§5.3):
 """
 
 from dataclasses import dataclass
+from io import BytesIO
 from typing import Optional
 
 import cbor2
@@ -89,7 +90,9 @@ def encode_annotation(ann: Annotation) -> bytes:
     header_bytes = encode_header(ann.header)
 
     opinion_bytes = b""
-    if ann.header.has_opinion and ann.opinion is not None:
+    if ann.header.has_opinion != (ann.opinion is not None):
+        raise ValueError("Opinion payload must agree with has_opinion")
+    if ann.opinion is not None:
         if ann.header.precision_mode == PrecisionMode.DELTA_8:
             # Delta mode (§7.6): 2-byte payload (Δb̂, Δd̂). Separate
             # code path — delta is not "another precision", it's a
@@ -137,6 +140,8 @@ def decode_annotation(data: bytes) -> Annotation:
     opinion = None
     if header.has_opinion:
         opinion_size = _opinion_wire_size(header.precision_mode)
+        if len(data) - offset < opinion_size:
+            raise ValueError("Truncated opinion payload")
         opinion_data = data[offset:offset + opinion_size]
         if header.precision_mode == PrecisionMode.DELTA_8:
             # Delta mode (§7.6): decode to 2-tuple (Δb̂, Δd̂)
@@ -158,9 +163,7 @@ def wrap_cbor_tag(annotation_bytes: bytes) -> bytes:
     """Wrap annotation bytes in CBOR Tag(60100) per §5.3.
 
     Returns CBOR-encoded Tag(60100, byte_string).
-    Per RFC 8949 §3.4, a CBOR decoder encountering an unrecognized
-    tag presents both the tag number and content — standard parsers
-    will not fail on this.
+    This is the value of the annotation entry in a document map.
     """
     tagged = cbor2.CBORTag(CBOR_TAG_CBORLD_EX, annotation_bytes)
     return cbor2.dumps(tagged)
@@ -169,10 +172,24 @@ def wrap_cbor_tag(annotation_bytes: bytes) -> bytes:
 def strip_cbor_tag(tagged_data: bytes) -> bytes:
     """Strip CBOR Tag(60100), returning the raw annotation bytes.
 
-    Raises ValueError if the data is not tagged with 60100.
-    This implements the stripping function σ from Axiom 1.
+    Raises ValueError for a wrong tag or non-byte-string content.
+    This unwraps one value. The document projection in Axiom 1 removes
+    the complete map entry, as performed by codec.decode().
     """
-    decoded = cbor2.loads(tagged_data)
+    return _annotation_bytes(_load_one(tagged_data))
+
+
+def _load_one(data: bytes) -> object:
+    """Read exactly one CBOR item with duplicate checks at every map depth."""
+    stream = BytesIO(data)
+    item = cbor2.load(stream, allow_duplicate_keys=False)
+    if stream.read(1):
+        raise ValueError("Trailing data after CBOR item")
+    return item
+
+
+def _annotation_bytes(decoded: object) -> bytes:
+    """Check both the tag number and its required byte-string content (§5.3)."""
 
     if not isinstance(decoded, cbor2.CBORTag):
         raise ValueError(
@@ -185,5 +202,8 @@ def strip_cbor_tag(tagged_data: bytes) -> bytes:
             f"Expected CBOR tag {CBOR_TAG_CBORLD_EX}, "
             f"got tag {decoded.tag}"
         )
+
+    if not isinstance(decoded.value, bytes):
+        raise ValueError("Annotation tag content must be a byte string")
 
     return decoded.value

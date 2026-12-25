@@ -16,8 +16,7 @@ Wire format (§5.3):
   ANNOTATION_TERM_ID is a protocol-defined integer key (60100). It
   coincides numerically with the CBOR tag number as an implementation
   convenience; per §5.3 the term ID and the tag are distinct
-  identifiers, and neither is derived from the other. CBOR-LD maps ALL vocabulary terms to integers on the
-  wire — string keys never appear. The annotation is no exception.
+  identifiers. Unregistered data fields may retain text keys.
 
 Compression analysis (§11): information-theoretic bit-level efficiency.
 The core metric is:
@@ -29,6 +28,7 @@ CBOR-LD-ex achieves >70% bit efficiency for Tier 1 annotations and
 standard CBOR-LD encoding of the same semantic content.
 """
 
+from collections.abc import Mapping, Sequence
 import json
 import math
 from typing import Optional
@@ -38,6 +38,8 @@ import cbor2
 from cbor_ld_ex.annotations import (
     Annotation,
     CBOR_TAG_CBORLD_EX,
+    _annotation_bytes,
+    _load_one,
     encode_annotation,
     decode_annotation,
 )
@@ -62,8 +64,7 @@ from cbor_ld_ex.security import (
 # =====================================================================
 
 # Wire-level integer key for the annotation block in the CBOR map.
-# CBOR-LD maps all vocabulary terms to integers — string keys never
-# appear on the wire. The annotation term ID coincides numerically
+# The annotation term ID coincides numerically
 # with the CBOR tag number (60100) as an implementation convenience.
 # Per §5.3 they are distinct identifiers with different assignment
 # authorities; neither is derived from the other.
@@ -71,10 +72,9 @@ from cbor_ld_ex.security import (
 # CBOR encoding cost: 3 bytes (major type 0, additional info 25,
 # 2-byte value). Compare to "@annotation" string: 12 bytes.
 #
-# The Tag(60100) wrapper on the value is still required per Axiom 1:
-# RFC 8949 §3.4 says standard CBOR parsers skip unrecognized tags,
-# so the annotation is ignorable by parsers that don't understand it.
-ANNOTATION_TERM_ID = CBOR_TAG_CBORLD_EX  # 60100
+# Section 5.3 requires the Tag(60100) wrapper on the value because
+# the tag identifies the byte-string payload independently of the key.
+ANNOTATION_TERM_ID = 60100
 
 # JSON-LD level key name — used only in JSON-LD text representations,
 # never on the CBOR wire.
@@ -100,7 +100,7 @@ class ContextRegistry:
         value_map: Optional dict mapping known string values to integer codes.
 
     Raises:
-        ValueError: If duplicate or colliding integer codes exist.
+        ValueError: If entries do not map text to integers or codes collide.
     """
 
     def __init__(
@@ -113,6 +113,10 @@ class ContextRegistry:
 
         # Validate no duplicate integer codes within each map
         for name, mapping in [("key_map", key_map), ("value_map", value_map)]:
+            for term, code in mapping.items():
+                if (not isinstance(term, str) or not isinstance(code, int)
+                        or isinstance(code, bool)):
+                    raise ValueError(f"{name} must map text to integer codes")
             codes = list(mapping.values())
             unique_codes = set(codes)
             if len(codes) != len(unique_codes):
@@ -139,9 +143,9 @@ class ContextRegistry:
                 f"used in key_map or value_map."
             )
 
-        self._key_to_int: dict[str, int] = dict(key_map)
+        self._key_to_int = {k: int(v) for k, v in key_map.items()}
         self._int_to_key: dict[int, str] = {v: k for k, v in key_map.items()}
-        self._val_to_int: dict[str, int] = dict(value_map)
+        self._val_to_int = {k: int(v) for k, v in value_map.items()}
         self._int_to_val: dict[int, str] = {v: k for k, v in value_map.items()}
 
     def compress(self, doc: dict) -> dict:
@@ -153,6 +157,8 @@ class ContextRegistry:
                 compressed_value = self._val_to_int[value]
             else:
                 compressed_value = value
+            if compressed_key in result:
+                raise ValueError("Duplicate map key after context compression")
             result[compressed_key] = compressed_value
         return result
 
@@ -160,14 +166,16 @@ class ContextRegistry:
         """Decompress integer keys and integer values back to strings."""
         result = {}
         for key, value in doc.items():
-            if isinstance(key, int) and key in self._int_to_key:
+            if type(key) is int and key in self._int_to_key:
                 decompressed_key = self._int_to_key[key]
             else:
                 decompressed_key = key
-            if isinstance(value, int) and value in self._int_to_val:
+            if type(value) is int and value in self._int_to_val:
                 decompressed_value = self._int_to_val[value]
             else:
                 decompressed_value = value
+            if decompressed_key in result:
+                raise ValueError("Duplicate map key after context expansion")
             result[decompressed_key] = decompressed_value
         return result
 
@@ -190,20 +198,108 @@ def encode(
       }
 
     The annotation key is ALWAYS the protocol-defined integer term ID
-    (60100). CBOR-LD encodes all vocabulary terms as integers — string
-    keys never appear on the wire. The Tag(60100) wrapper on the value
-    ensures Axiom 1 compliance: standard CBOR parsers skip unknown tags.
+    (60100). The value must be a Tag(60100) wrapping a byte string.
     """
+    return _encode(doc, annotation, context_registry, preferred=False)
+
+
+def encode_preferred(
+    doc: dict,
+    annotation: Annotation,
+    context_registry: Optional[ContextRegistry] = None,
+) -> bytes:
+    """Choose the shortest exact CBOR width for document floats only.
+
+    Preserve signed zero, infinity, map order and opaque annotation bytes.
+    NaN payloads are not portable. Use encode() for legacy NaN handling.
+    This is not a deterministic map-ordering or signing profile.
+    """
+    return _encode(doc, annotation, context_registry, preferred=True)
+
+
+def _write_float(encoder: cbor2.CBOREncoder, item: float) -> None:
+    value = float.__float__(item)
+    if math.isnan(value):
+        raise ValueError("NaN is outside the preferred document float profile")
+    # Canonicalize the scalar alone. Applying canonical=True to the document
+    # would also reorder maps, unlike Rust's ciborium writer.
+    encoder.write(cbor2.dumps(value, canonical=True))
+
+
+def _document_float_types(doc: Mapping) -> set[type]:
+    """Reject NaN keys and find exact float subclasses for cbor2 dispatch."""
+    types = set()
+    seen = set()
+
+    def visit(value, in_key):
+        if isinstance(value, float):
+            # NaN is unequal to itself in Python. Even identical CBOR keys
+            # can survive dict insertion, and cbor2 may discard payload bits.
+            if in_key and math.isnan(value):
+                raise ValueError("NaN is unsupported in map keys")
+            types.add(type(value))
+            return
+        if isinstance(value, (str, bytes, bytearray, memoryview, int)) or value is None:
+            return
+        # A shared tuple may appear as a value first and then as a key.
+        marker = (id(value), in_key)
+        if marker in seen:
+            return
+        seen.add(marker)
+        if isinstance(value, Mapping):
+            for key, item in value.items():
+                visit(key, True)
+                visit(item, in_key)
+        elif isinstance(value, (Sequence, set, frozenset)):
+            for item in value:
+                visit(item, in_key)
+        elif isinstance(value, cbor2.CBORTag):
+            visit(value.value, in_key)
+
+    visit(doc, False)
+    return types
+
+
+def _encode(doc, annotation, context_registry, *, preferred):
     if context_registry is not None:
         data = context_registry.compress(doc)
     else:
         data = dict(doc)
 
+    if ANNOTATION_TERM_ID in data:
+        raise ValueError("Document uses the reserved annotation term ID")
+
     ann_bytes = encode_annotation(annotation)
     ann_tagged = cbor2.CBORTag(CBOR_TAG_CBORLD_EX, ann_bytes)
     data[ANNOTATION_TERM_ID] = ann_tagged
 
-    return cbor2.dumps(data)
+    # Raw CBORTag inputs can hide equivalent keys even in tuples or nested
+    # maps. Ordinary Python ints already have value-based dict semantics.
+    explicit_bignum = False
+
+    def write_tag(encoder: cbor2.CBOREncoder, item: cbor2.CBORTag) -> None:
+        nonlocal explicit_bignum
+        if item.tag in (2, 3):
+            if not isinstance(item.value, bytes):
+                raise ValueError("Bignum must contain a byte string")
+            explicit_bignum = True
+            n = int.from_bytes(item.value, "big")
+            encoder.encode_int(n if item.tag == 2 else -1 - n)
+        else:
+            encoder.encode_semantic(item.tag, item.value)
+
+    encoders = {cbor2.CBORTag: write_tag}
+    float_types = _document_float_types(data)
+    if preferred:
+        encoders[float] = _write_float
+        encoders.update(dict.fromkeys(float_types, _write_float))
+    wire = cbor2.dumps(data, encoders=encoders)
+    if explicit_bignum:
+        try:
+            cbor2.loads(wire, allow_duplicate_keys=False)
+        except cbor2.CBORDecodeError as exc:
+            raise ValueError(str(exc)) from exc
+    return wire
 
 
 # =====================================================================
@@ -214,36 +310,29 @@ def decode(
     data: bytes,
     context_registry: Optional[ContextRegistry] = None,
 ) -> tuple[dict, Annotation]:
-    """Decode CBOR-LD-ex bytes to a JSON-LD document + annotation."""
-    cbor_map = cbor2.loads(data)
+    """Decode a message, rejecting duplicate keys at every map depth.
+
+    cbor2 resolves tags 2/3 to Python integers before checking each key.
+    The dictionary alone would have already lost earlier occurrences.
+    """
+    cbor_map = _load_one(data)
 
     if not isinstance(cbor_map, dict):
         raise ValueError(
             f"Expected CBOR map, got {type(cbor_map).__name__}"
         )
 
-    # Extract annotation by the protocol-defined integer key
-    ann_tagged = cbor_map.pop(ANNOTATION_TERM_ID, None)
+    _document_float_types(cbor_map)
 
-    if ann_tagged is None:
+    # Python dict lookup alone would also match 60100.0. Only an integer
+    # (including a decoded bignum) can name the annotation.
+    if not any(type(k) is int and k == ANNOTATION_TERM_ID for k in cbor_map):
         raise ValueError(
             f"No annotation found at term ID {ANNOTATION_TERM_ID} "
             f"in CBOR-LD-ex message"
         )
 
-    if not isinstance(ann_tagged, cbor2.CBORTag):
-        raise ValueError(
-            f"Expected CBOR tag for annotation, "
-            f"got {type(ann_tagged).__name__}"
-        )
-
-    if ann_tagged.tag != CBOR_TAG_CBORLD_EX:
-        raise ValueError(
-            f"Expected CBOR tag {CBOR_TAG_CBORLD_EX}, "
-            f"got tag {ann_tagged.tag}"
-        )
-
-    annotation = decode_annotation(ann_tagged.value)
+    annotation = decode_annotation(_annotation_bytes(cbor_map.pop(ANNOTATION_TERM_ID)))
 
     if context_registry is not None:
         doc = context_registry.decompress(cbor_map)

@@ -9,6 +9,10 @@
 
 ---
 
+> **Local revision for review, 24 December 2026.** This draft revises
+> §5.3 and its cross-references against the v0.4.6 base. The published
+> tag reference and version history remain unchanged.
+
 ## Document Conventions
 
 - **MUST**, **MUST NOT**, **SHALL**, **SHOULD**, **MAY** follow RFC 2119 semantics.
@@ -29,15 +33,15 @@ CBOR-LD-ex extends the existing CBOR-LD specification (a compact binary encoding
 1. **Sub-10-byte semantic overhead** for compliance-annotated IoT telemetry on Tier 1 (constrained) devices.
 2. **Tiered encoding** that adapts header complexity to device capability, from 1-byte headers on microcontrollers to variable-length headers with full provenance on cloud infrastructure.
 3. **Formal algebraic closure** ensuring that every protocol-level operation (fusion, evaluation, delegation) produces valid protocol-level outputs.
-4. **Full backward compatibility** with CBOR-LD and, through CBOR-LD, with JSON-LD 1.1.
+4. **Lossless data projection** after removing the annotation, with conversion to CBOR-LD and JSON-LD 1.1 for representable documents (§5.3.4).
 
 ### 1.2 Relationship to Existing Specifications
 
 | Specification | Relationship |
 |---|---|
-| JSON-LD 1.1 (W3C Rec) | Abstract data model origin; CBOR-LD-ex documents are valid JSON-LD when decoded |
+| JSON-LD 1.1 (W3C Rec) | Source data model for JSON-LD input and for validated JSON-LD export |
 | CBOR (RFC 8949) | Wire encoding; CBOR-LD-ex payloads are valid CBOR |
-| CBOR-LD 1.0 (W3C Working Draft, JSON-LD WG) | Context compression mechanism; CBOR-LD-ex extends CBOR-LD with tagged annotation blocks |
+| CBOR-LD 1.0 (W3C Working Draft, JSON-LD WG) | Source of the context-compression approach. Export requires the target representation and framing (§5.3.4). |
 | CoAP (RFC 7252) | Primary transport protocol for constrained environments |
 | Subjective Logic (Jøsang 2016) | Theoretical foundation for opinion representation and composition |
 | jsonld-ex (Syed et al. 2026) | Reference implementation; compliance algebra, SL network, and MQTT/CBOR-LD modules |
@@ -50,23 +54,22 @@ The following three properties are **axiomatic** — they are non-negotiable inv
 
 ### Axiom 1: Backward Compatibility (The Stripping Property)
 
-**Every valid CBOR-LD-ex message is a valid CBOR-LD message is a valid JSON-LD document.**
+**Removing the annotation preserves every data entry.**
 
-Formally: Let `M` be any CBOR-LD-ex message. Define the stripping function `σ` that removes all CBOR-LD-ex annotation tags (§5) from `M`, leaving only standard CBOR-LD content. Then:
-
-```
-σ(M) is a valid CBOR-LD message
-```
-
-And applying the standard CBOR-LD-to-JSON-LD decompression `δ`:
+Let `D` be the data map after any context compression, `α` an annotation,
+and `M(D, α)` the valid map formed by adding the one annotation entry
+defined in §5.3. Let `σ` remove that complete entry from the validated
+map. The required invariant is
 
 ```
-δ(σ(M)) is a valid JSON-LD 1.1 document
+σ(M(D, α)) = D
 ```
 
-**Consequence:** A parser that understands only CBOR-LD can decode any CBOR-LD-ex message by ignoring unknown CBOR tags. A parser that understands only JSON-LD can decode the fully decompressed form. Information loss under stripping is limited to the annotation `α` — the data content `(s, p, o)` is fully preserved.
-
-**Formal requirement:** CBOR-LD-ex annotations MUST be encoded as CBOR tagged byte strings (Major Type 6 + Major Type 2) using a tag number registered under the "First Come First Served" policy of RFC 8949 §9.2 (tag numbers 32768 and above). Standard CBOR-LD parsers MUST be able to skip these tags without parsing failure per RFC 8949 §3.4 (tags on unrecognized tag numbers are ignored by well-behaved decoders).
+Equality here is equality of data maps, independent of pair order and
+preferred serialization. No other entry may be removed or changed.
+CBOR-LD and JSON-LD output require the additional conversion and
+representability checks in §5.3.4. This property places no requirement
+on an unrelated processor to ignore unfamiliar tags.
 
 ### Axiom 2: Algebraic Closure (The Composition Property)
 
@@ -1289,74 +1292,123 @@ Code `1111` allows future extension beyond 16 operators via a follow-on byte.
 
 ### 5.3 CBOR Tag Integration
 
-CBOR-LD-ex annotation blocks are wrapped in CBOR tagged byte strings:
+#### 5.3.1 Annotation entry
 
-```
-Tag(60100) → byte string (bit-packed annotation per §5.1)
-```
+A CBOR-LD-ex document message in this profile is a CBOR map. It MUST contain
+exactly one top-level annotation entry. Its key is the integer term ID
+`60100`. Its value is CBOR tag `60100` enclosing a byte string with the
+annotation block defined in §5.1. These requirements apply to the document
+envelope. A standalone annotation block has no enclosing map.
 
-**Registration.** The tag number 60100 is proposed for registration in the
-IANA CBOR Tags registry under the "First Come First Served" policy
-(RFC 8949 §9.2), which governs tag numbers 32768 and above. The value was
-verified unassigned against the registry on 2026-11-24. Until that
-registration is complete, 60100 is a proposed value, not an assigned one:
-this specification claims no reservation on it, and a conflicting First
-Come First Served registration by another party would require a different
-value to be selected.
+| Role | Assignment | Preferred encoding |
+|---|---|---|
+| Map key | Term ID 60100, reserved by this specification | `19 ea c4` |
+| Value wrapper | [IANA CBOR tag 60100](https://www.iana.org/assignments/cbor-tags/template/60100) | `d9 ea c4`, followed by a byte string |
 
-**Prior experimental value.** Early implementations used the tag value
-60000 on an unregistered basis. That value is registered in the IANA CBOR
-Tags registry to an unrelated use (attestation evidence data for Intel
-TEE, with data item type array). Implementations MUST NOT use 60000 for
-CBOR-LD-ex annotation blocks.
+The two identifiers are assigned independently. Implementations MUST NOT
+derive one from the other. The IANA assignment covers the tag and its byte
+string content only. The term ID and the CoAP Content-Format (§10.3) each
+have their own assignment mechanism. Implementations MUST NOT use the
+earlier experimental tag `60000` for annotations.
 
-**Formal requirement:** CBOR-LD-ex annotations MUST be encoded as CBOR
-tagged byte strings (Major Type 6 + Major Type 2) carrying the registered
-tag number. Private experimentation with unregistered tag values SHOULD
-follow the guidance of RFC 8949 §9.2, which directs experimental use to
-the range 9223372036854775808 to 18446744073709551615, so that experiments
-cannot collide with values a later First Come First Served registration
-may assign.
+Encoders MUST reserve the top-level annotation key before combining the
+annotation with data fields. A context registry MUST NOT allocate this ID
+as a key or value code. Uncompressed data keys can remain text.
+Neither `"@annotation"`, `"60100"` nor a floating-point `60100.0` identifies
+the annotation. The integer `60100` in a nested map is local to that map.
 
-**Interoperability with standard CBOR-LD parsers:** Per RFC 8949 §3.4, a
-CBOR decoder encountering an unrecognized tag "can present both the tag
-number and the tag content to the application." A standard CBOR-LD parser
-will see `Tag(60100, byte_string)` and either ignore it (well-behaved) or
-present the raw bytes. In either case, the surrounding CBOR-LD content is
-unaffected, satisfying Axiom 1.
+#### 5.3.2 Integer identity and preferred encoding
 
-**Message structure:**
+This profile uses the bignum-extended integer model of
+[RFC 8949 §3.4.3](https://www.rfc-editor.org/rfc/rfc8949.html#section-3.4.3).
+For tags 2 and 3 the enclosed item MUST be a byte string. Concatenate the
+chunks of an indefinite-length byte string in order. Let *n* be the unsigned
+big-endian magnitude of the resulting bytes, with *n* = 0 for an empty
+string. Tag 2 denotes *n* and tag 3 denotes −1 − *n*.
 
-```
-CBOR-LD-ex message = standard CBOR-LD document
-                   + Tag(60100) → byte string (annotation block)
-```
+For key comparison, an integer has one identity across major types 0 and 1
+and the corresponding bignum encodings. Decoders MUST accept leading zero
+bytes and empty magnitudes for supported values. They MUST compare integers
+exactly, including before registry lookup. If a value cannot be represented
+exactly, a decoder MUST retain a lossless representation or report an error.
+It MUST NOT truncate, wrap or round an integer into a different key or code.
 
-**The map key is not the tag.** The annotation block is a **sibling** of
-the data content in the CBOR map, keyed by the protocol-defined integer
-term ID `60100`. A CBOR-LD term ID and a CBOR tag are different kinds of
-identifier with different assignment authorities: term IDs are assigned
-by this specification within the CBOR-LD-ex term space, while tag numbers
-are assigned by IANA registration. The term ID and the tag number
-coincide numerically in this revision as an implementation convenience,
-so that a single constant serves both roles in the reference
-implementation. The coincidence is not a rule of the protocol. A future
-revision MAY change either value without changing the other, and decoders
-MUST NOT derive the term ID from the tag number or the tag number from
-the term ID.
+| Integer | Preferred form | Other accepted forms |
+|---|---|---|
+| 0 | `00` | `c2 40`, `c2 41 00` |
+| −1 | `20` | `c3 40`, `c3 41 00` |
+| 5 | `05` | `18 05`, `c2 41 05`, `c2 42 00 05` |
+| −6 | `25` | `c3 41 05`, `c3 42 00 05` |
+| 60100 | `19 ea c4` | `c2 42 ea c4`, `c2 43 00 ea c4` |
 
-CBOR-LD maps ALL vocabulary terms to integers on the wire; string keys
-never appear. The string `"@annotation"` is used only in JSON-LD text
-representations, never on the CBOR wire. CBOR encoding cost of the key:
-3 bytes (major type 0, additional info 25, 2-byte value). Compare to
-`"@annotation"` as a CBOR text string: 12 bytes.
+Encoders SHOULD use the shortest major type 0 or 1 form whenever possible.
+For larger integers, preferred serialization omits leading zero bytes.
+A single non-preferred spelling alone is insufficient grounds for a
+duplicate-key error.
 
-**Scope of the registration.** The CBOR Tags registration covers the tag
-number only. It does not assign, reserve, or imply any value in any other
-registry. In particular, the CoAP Content-Format used to carry CBOR-LD-ex
-payloads belongs to the separate CoAP Content-Formats registry and
-requires its own registration (§10.3); neither registration implies the
-other.
+#### 5.3.3 Map validation
+
+1. Decoders MUST check uniqueness separately in every map, including maps
+   reached through keys, values, arrays and tags. Do this while reading
+   pairs or on a representation that preserves every pair. A library may
+   perform the check if it enforces the same key equivalence before any
+   earlier value can be lost. Byte strings remain opaque unless their
+   assigned semantics require interpretation.
+2. Decoders MUST reject the entire message if two keys in one map are
+   equivalent, even if their values match. Pair order MUST NOT select a
+   winner. Use §5.3.2 for integer identity and
+   [RFC 8949 §5.6.1](https://www.rfc-editor.org/rfc/rfc8949.html#section-5.6.1)
+   for other supported keys. The interoperable term-key subset consists
+   of integers and text. A decoder unable to preserve distinct keys in
+   its host map MUST report the ambiguity before losing an entry.
+3. Before using an annotation, the decoder MUST verify that the top-level
+   map contains the one required entry with the correct value tag and
+   byte-string content. Missing entries, repeated entries, wrong tags
+   and wrong content types are errors. Apply §5.1 to the enclosed bytes,
+   including its separate rule for reserved tiers.
+4. Encoders and decoders MUST reject collisions introduced by context
+   compression or expansion. For example, if `x` maps to 5, a literal
+   `x` and an integer 5 in the same transformed map cannot both become
+   `x`. An encoder MUST also reject any data field that would claim the
+   reserved annotation key. Only the maps to which the registry applies
+   undergo context transformation.
+
+**Complete message examples** use hexadecimal CBOR. All three messages
+carry the same Tier 1 annotation payload `00`.
+
+| Message | Required outcome |
+|---|---|
+| `a1 19eac4 d9eac4 4100` | Accept the single annotation. |
+| `a1 c24300eac4 d9eac4 4100` | Accept the same annotation under a padded bignum key. |
+| `a2 19eac4 d9eac4 4100 c24300eac4 d9eac4 4100` | Reject the repeated annotation key even though the values agree. |
+
+#### 5.3.4 Projection and standards boundary
+
+The stripping operation in Axiom 1 removes the complete top-level
+annotation entry from the validated map. It preserves all remaining
+entries and leaves nested occurrences of the same key untouched.
+Removing only the tag would leave an extra field in the data.
+
+The [CBOR-LD 1.0 Working Draft of 16 December 2026](https://www.w3.org/TR/2026/WD-cbor-ld-10-20261216/)
+defines unique map keys (§2.1), excludes inner CBOR tags from its internal
+representation (§8.1), and uses outer tag 51997 over a two-element array
+containing the registry entry ID and encoded document (§§7 and 9.6.2).
+The bare map and inner tags above belong to this extension. A consumer
+cannot rely on an unrelated CBOR-LD processor to skip them.
+
+To export a conforming CBOR-LD payload, a converter MUST project the data,
+resolve its context and validate representability under the selected
+CBOR-LD registry and number model. It MUST fail if conversion would merge
+keys or change a value. It then applies the target encoding algorithm with
+the required framing. Projection alone makes no claim of W3C conformance.
+
+**Standards status (informative).** RFC 8949 §§3.1, 3.4.3 and 5.6 already
+address map validity, bignum semantics and protocol responsibilities.
+[Erratum 9435](https://errata.rfc-editor.org/eid9435/) proposes clarifying
+integer key equivalence. [Erratum 9436](https://errata.rfc-editor.org/eid9436/)
+proposes making the empty-string cases explicit. Both had status **Reported** at
+the 24 December 2026 review. The profile rules above apply independently
+of the disposition of those reports.
 
 ---
 
@@ -2148,7 +2200,7 @@ Bits  Mode    Code  Binomial wire   Use case
 
 **Scenario:** Temperature sensor reports 22.5°C as compliant with 85% belief.
 
-### C.1 JSON-LD representation (~280 bytes)
+### C.1 JSON-LD representation (333 bytes in compact form)
 
 ```json
 {
@@ -2171,9 +2223,13 @@ Bits  Mode    Code  Binomial wire   Use case
 }
 ```
 
-### C.2 CBOR-LD representation (~30–35 bytes)
+### C.2 Context-compressed data map
 
-Context-compressed integer keys, CBOR-encoded values. No annotation semantics — the opinion is just opaque data to a CBOR-LD parser.
+The Python fixture `APPENDIX_C_DOC` in `tests/test_codec.py` contains the
+six data fields from §C.1. With `IOT_CONTEXT_REGISTRY` and cbor2 6.3.0,
+the data-only map occupies 63 bytes. The sensor URI and timestamp remain
+text, and this encoder writes the reading as a binary64 float. The count
+excludes W3C framing and transport headers.
 
 ### C.3 CBOR-LD-ex Tier 1 representation (4 bytes annotation)
 
@@ -2195,12 +2251,18 @@ Byte 3: â = Q_8(0.50) = round(0.50 × 255) = 128
 Total annotation: 4 bytes (1 header + 3 opinion).
 ```
 
-Wrapped in CBOR: `Tag(60100, <4-byte annotation>)` — approximately 7 bytes with CBOR framing.
-Annotation map key: integer `60100` (3 CBOR bytes), not string `"@annotation"` (12 CBOR bytes).
+The annotation entry occupies 11 bytes. Its key `19 ea c4` uses three.
+The tagged value `d9 ea c4 44 04 d9 0d 80` uses eight, including the tag,
+one byte for the byte-string length and four payload bytes. The map
+header stays one byte as the count changes from six to seven.
 
-**Total CBOR-LD-ex message: ~37–42 bytes** (CBOR-LD data + CBOR-LD-ex annotation).
-**Compared to JSON-LD: ~280 bytes.**
-**Compression ratio: ~85–87%.**
+The example in §C.2 therefore occupies 74 bytes with its annotation.
+Compact UTF-8 JSON for §C.1 occupies 333 bytes after parsing and
+serializing with Python `json.dumps(obj, separators=(',', ':'))`.
+That gives a 77.8% size reduction for these exact serializations.
+Other choices of float width, string representation or context registry
+can change the totals. The table below compares the annotation payload
+separately from the envelope.
 
 **Annotation-only comparison (same semantic content):**
 
@@ -2222,7 +2284,7 @@ CBOR-LD-ex is >10× smaller than CBOR-LD for the same annotation content, and ~3
 - Shelby, Z. et al. (2014). RFC 7252: The Constrained Application Protocol (CoAP). IETF.
 - Selander, G. et al. (2019). RFC 8613: Object Security for Constrained RESTful Environments (OSCORE). IETF.
 - Rescorla, E. et al. (2022). RFC 9147: The Datagram Transport Layer Security (DTLS) Protocol Version 1.3. IETF.
-- Longley, D. and Sporny, M. CBOR-LD 1.0. W3C First Public Working Draft, JSON-LD Working Group, 28 April 2026.
+- Sporny, M., Longley, D., Smith, W., and Young, B. (eds.). [CBOR-LD 1.0](https://www.w3.org/TR/2026/WD-cbor-ld-10-20261216/). W3C Working Draft, JSON-LD Working Group, 16 December 2026.
 - Sporny, M. et al. (2020). JSON-LD 1.1. W3C Recommendation.
 - Syed, M., Silaghi, M., Abujar, S., and Alssadi, R. (2026). A Compliance Algebra: Modeling Regulatory Uncertainty with Subjective Logic. Working paper.
 - Syed, M. et al. (2026). jsonld-ex: JSON-LD 1.2 Extensions for AI/ML Data Exchange. PyPI.

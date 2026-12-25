@@ -20,7 +20,31 @@ Built on [jsonld-ex](https://pypi.org/project/jsonld-ex/) and its compliance alg
 - **Security primitives** — annotation digests, Byzantine fusion metadata, chained provenance (16 bytes per entry, zero waste)
 - **Transport-agnostic** — identical payloads over MQTT and CoAP
 - **Three formal axioms** — backward compatibility, algebraic closure, quantization correctness
-- **1,175 tests** including exhaustive 8-bit verification (32,896 pairs), Hypothesis property tests, batch compression verification, benchmark reproducibility, and end-to-end simulation
+- **1,538 tests** including exhaustive 8-bit verification (32,896 pairs), Hypothesis property tests, batch compression verification, benchmark reproducibility, and end-to-end simulation
+
+## Rust interoperability
+
+The [shared wire tests and profile guide](https://github.com/jemsbhai/cbor-ld-ex/blob/master/tests/interop/README.md) cover
+the reconstructed November comparison, map validation, document floats
+and standalone provenance. Use `codec.encode_preferred` for the shortest
+exact document floats. Choose `cbor_ld_ex.linked` or `cbor_ld_ex.compact`
+for the same chain representation as the receiver. Legacy encoders keep
+their existing defaults for valid documents. These provenance formats
+are standalone. Inline Tier 3 provenance still requires an agreed layout.
+
+### Upgrading to 0.4.0
+
+Use Python 3.10 or later and update any lockfile that pins `cbor2` below
+6.1.4. Pass exactly one item to `codec.decode` or `annotations.strip_cbor_tag`.
+Frame sequences before calling these APIs. The codec rejects duplicate keys
+at any depth, including equivalent bignums, and ambiguous keys that Python
+dictionaries cannot keep distinct. Use integers or text for portable keys.
+NaN is unsupported in map keys. The default writer still accepts NaN values.
+
+Register text terms with integer codes, excluding booleans and the reserved
+ID 60100. The annotation's opinion must match its header flag. Handle
+malformed inputs as `ValueError` or `cbor2.CBORDecodeError`. See the
+[change history](https://github.com/jemsbhai/cbor-ld-ex/blob/master/CHANGELOG.md).
 
 ## 6-Way Encoding Benchmark
 
@@ -33,7 +57,7 @@ CBOR-LD-ex is not just smaller — it carries **more semantic information** in *
 | 3 | Our CBOR-LD (full key+value compression) | ~22 bytes | 0 | data only |
 | 4 | jsonld-ex CBOR-LD + annotation | ~210 bytes | ~125 bytes | data + annotation as JSON |
 | 5 | Our CBOR-LD + standard CBOR annotation | ~70 bytes | ~49 bytes | data + CBOR k/v annotation |
-| 6 | **CBOR-LD-ex (bit-packed)** | **~30 bytes** | **4 bytes** | **data + compliance + opinion + provenance** |
+| 6 | **CBOR-LD-ex (bit-packed)** | **~30 bytes** | **4 bytes** | **data + compliance + opinion** |
 
 **Key findings:**
 - CBOR-LD-ex annotation: **4 bytes** vs CBOR-LD's **49 bytes** for the same semantic content (>10× smaller)
@@ -109,7 +133,7 @@ from cbor_ld_ex.transport import (
 
 # MQTT — same CBOR-LD-ex payload + protocol metadata
 payload = to_mqtt_payload(doc, ann, context_registry=registry)
-topic = derive_topic(doc, ann)         # "cbor-ld-ex/Observation/temp-042/compliant"
+topic = derive_topic(doc, ann)         # "cbor-ld-ex/Observation/unknown/compliant"
 qos = derive_qos(doc, ann)            # 2 (high confidence → exactly-once)
 
 # CoAP — identical payload, different transport
@@ -162,6 +186,8 @@ assert len(entry_bytes) == 16  # Every bit carries information
 
 ### Batch Compression (§4.8)
 
+Install SciPy to compute Lloyd-Max codebooks for this example.
+
 ```python
 from cbor_ld_ex.batch import encode_batch, decode_batch
 
@@ -205,7 +231,7 @@ Tier 1 (Constrained)     Tier 2 (Edge Gateway)      Tier 3 (Cloud)
 
 | Axiom | Property | Guarantee |
 |-------|----------|-----------|
-| **Axiom 1** | Backward Compatibility | Strip annotations → valid CBOR-LD → valid JSON-LD |
+| **Axiom 1** | Backward Compatibility | Removing the top-level annotation preserves the other entries. CBOR-LD export requires the conversion and validation in §5.3.4. |
 | **Axiom 2** | Algebraic Closure | Every SL operator produces valid annotations |
 | **Axiom 3** | Quantization Correctness | `b̂ + d̂ + û = 2ⁿ − 1` exactly |
 
@@ -226,6 +252,8 @@ All three axioms are verified by cross-cutting property tests including exhausti
 | `annotations.py` | Annotation assembly + CBOR Tag(60100) + extensions |
 | `temporal.py` | Bit-packed decay, log-scale half-life, expiry/review triggers |
 | `security.py` | Annotation digests, Byzantine metadata, provenance chains |
+| `linked.py` | Standalone linked entries, counted blocks and separate link verification |
+| `compact.py` | Standalone structural and hardened compact chains |
 | `codec.py` | Full encode/decode pipeline, `ContextRegistry`, Shannon bit analysis |
 | `batch.py` | Batch compression — RHT + Lloyd-Max quantization, protocol-pinned constants (`_C_LOOKUP`, `_NORM_MAX_LOOKUP`), bit-width validation (§4.8) |
 | `bitpack.py` | Bit-level packing — MSB-first BitWriter/BitReader (§7.4, §4.4) |
@@ -255,12 +283,21 @@ cborldex/
 │   ├── annotations.py    # Annotation assembly + CBOR tagging + extensions
 │   ├── temporal.py       # Temporal extensions — decay, triggers, BitWriter/BitReader
 │   ├── security.py       # Digests, Byzantine metadata, provenance chains
+│   ├── linked.py         # Standalone linked provenance
+│   ├── compact.py        # Standalone compact provenance
 │   ├── codec.py          # Full codec, ContextRegistry, bit-level analysis
 │   ├── batch.py          # Batch compression — RHT, Lloyd-Max, protocol-pinned constants, bit-width validation (§4.8)
 │   ├── bitpack.py        # Bit-level packing — MSB-first BitWriter/BitReader (§7.4, §4.4)
 │   ├── stream.py         # Stateful stream decoder — delta opinion reconstruction (§7.6)
 │   └── transport.py      # MQTT + CoAP adapters, 6-way benchmark engine
 ├── tests/
+│   ├── interop/              # Shared wire fixtures, runner and profile guide
+│   ├── test_interop.py       # 121 reconstructed wire cases
+│   ├── test_map_keys.py      # 100 tests of integer identity and collisions
+│   ├── test_profiles.py      # 66 tests of optional wire profiles
+│   ├── test_compact.py       # 33 compact provenance tests
+│   ├── test_linked.py        # 24 linked provenance tests
+│   ├── test_wire_validation.py  # 19 framing and Python type checks
 │   ├── test_opinions.py      # 99 tests — quantization, Hypothesis properties
 │   ├── test_headers.py       # 33 tests — Tier 1/2/3 header roundtrips
 │   ├── test_annotations.py   # 22 tests — assembly, CBOR tag, wire format
@@ -284,7 +321,7 @@ cborldex/
 └── LICENSE
 ```
 
-**1,175 tests total**, all passing.
+Count the collected tests with `python -m pytest --collect-only -q`.
 
 ## References
 
