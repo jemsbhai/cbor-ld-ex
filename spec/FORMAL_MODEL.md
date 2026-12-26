@@ -1231,6 +1231,8 @@ If has_provenance_chain = 1:
     [32 bits] timestamp (seconds since epoch, truncated)
   (variable length)
 
+**Inline provenance status:** The entry layout sketched above for the inline provenance_chain block is not an interoperability surface in this version of the specification, and implementations do not guarantee that an inline chain written by one implementation can be read by another. The interoperable provenance format is the standalone chain of section 9.4 (with the correction-bit encoding of section 4.7.5), carried as its own byte string with a single grade (standard or audit-grade) selected by both parties. The has_provenance_chain flag signals that provenance exists for an annotation; it does not by itself make the inline block readable across implementations.
+
 If has_trust_info = 1:
   [8 bits] agent_id_length
   [variable] agent_id (UTF-8, compact)
@@ -1804,6 +1806,8 @@ Bytes 8-23: prev_digest (128-bit truncated SHA-256 of previous entry)
 **192 bits = 24 bytes.** The additional 8 bytes provide 128-bit second pre-image resistance and birthday-bound collision resistance of 2⁶⁴ — meeting the minimum security level for modern cryptographic protocols (NIST SP 800-57).
 
 **Format signaling:** The `has_extended_digest` flag in Tier 3 byte 3 (§5.1) selects the entry format. When `has_extended_digest = 0`: standard 16-byte entries. When `has_extended_digest = 1`: audit-grade 24-byte entries.
+
+**Standalone carriage:** Chains in this format are exchanged as standalone byte strings, separate from the annotation that carries the has_provenance_chain flag. Additional provenance profiles may be defined by implementations outside this specification; such profiles are not interoperable with the format defined here unless both parties select the same profile and parameters.
 
 **Design rationale:**
 - û is NOT stored — it is derived as `255 − b̂ − d̂` (Axiom 3). Storing û would waste 8 bits per entry.
