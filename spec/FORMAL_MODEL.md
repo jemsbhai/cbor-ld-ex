@@ -270,6 +270,8 @@ With inverse:
 Q_n⁻¹(k) = k / (2ⁿ − 1)
 ```
 
+In Definition 9, round denotes rounding to the nearest integer, with exact halfway cases rounded to the even integer (round-half-to-even). Subsequent constraint-preserving adjustments follow their separately specified rules.
+
 ### 4.2 Constrained Quantization for Opinions
 
 **Definition 10 (Constrained Binomial Quantization).** Given opinion `ω = (b, d, u, a)` with `b + d + u = 1`, the constrained quantization `Q̃_n(ω)` is:
