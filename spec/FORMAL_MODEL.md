@@ -403,7 +403,7 @@ Step 5: Assign: b̂ᵢ = v[i] for i=1..k, û = v[k+1].
 
 **(ii)** Components that rounded up the most are corrected first, minimizing total distortion.
 
-**(iii)** No component goes negative: when excess > 0, we only decrement components with v[i] ≥ 1, so decrementing yields ≥ 0. Enough such components always exist: the excess is the sum of the individual rounding errors e_i = v[i] − x_i · M, each at most +0.5, so at least 2 · excess components have e_i > 0, and every component with e_i > 0 has v[i] ≥ 1. Note that frac[i] ≥ 0.5 alone does NOT imply v[i] ≥ 1: under round-half-to-even (Definition 9), a component with x_i · M = 0.5 exactly has frac[i] = 0.5 but v[i] = 0. An earlier draft of this property relied on round(x·M) ≥ 1 whenever x·M ≥ 0.5, which is false at the exact tie x·M = 0.5.
+**(iii)** No component goes negative: when excess > 0, we only decrement components with v[i] ≥ 1, so decrementing yields ≥ 0. Enough such components always exist: the excess is the sum of the individual rounding errors e_i = v[i] − x_i · M, each at most +0.5, so at least 2 · excess components have e_i > 0, and every component with e_i > 0 has v[i] ≥ 1. Note that frac[i] ≥ 0.5 alone does NOT imply v[i] ≥ 1: under round-half-to-even (Definition 9), a component with x_i · M = 0.5 exactly has frac[i] = 0.5 but v[i] = 0. An earlier draft of this property relied on round(x·M) ≥ 1 whenever x·M ≥ 0.5, which is false at the exact tie x·M = 0.5. When excess < 0, no component exceeds M: increments reach only components with frac[i] ≤ 0.5, and a component with v[i] = M forces excess = 0.
 
 **(iv)** The algorithm terminates in O(k log k) time (dominated by the sort). No iterative loop.
 
@@ -411,7 +411,7 @@ Step 5: Assign: b̂ᵢ = v[i] for i=1..k, û = v[k+1].
 
 This replaces the iterative decrement loop from v0.4.1, which had a flaw: fractional parts are static, so the loop always targeted the same component, potentially driving it negative for k > 2.
 
-*Proof:* The excess is bounded by `⌊(k+1)/2⌋` (each of k+1 roundings contributes at most +0.5). The bound is unchanged under round-half-to-even: ties still contribute exactly ±0.5. The projection applies exactly |excess| corrections of ±1 to distinct components, restoring the sum. Non-negativity holds by property (iii). ∎
+*Proof:* The excess is bounded by `⌊(k+1)/2⌋` (each of k+1 roundings contributes at most +0.5). The bound is unchanged under round-half-to-even: ties still contribute exactly ±0.5. The same argument with m = k bounds the base-rate projection's excess by `⌊k/2⌋`. The projection applies exactly |excess| corrections of ±1 to distinct components, restoring the sum. Non-negativity holds by property (iii). ∎
 
 **Wire format for multinomial opinions:**
 
