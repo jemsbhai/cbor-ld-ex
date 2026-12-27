@@ -523,6 +523,110 @@ class TestMultinomialQuantization:
             f"Base rate sum: {sum(base_rates_q)} != 255"
         )
 
+    def test_multinomial_projection_half_quantum_tie_beliefs(self):
+        """Regression: exact half-quantum tie must not go negative.
+
+        Scaled components (0.5, 1.5, 1.5, 251.5) at M = 255 round
+        ties-to-even to (0, 2, 2, 252), sum 256, excess = 1. All four
+        fractional parts are 0.5, so the old Step 4 selected the first
+        component (v = 0) for decrement and produced -1, violating
+        Theorem 3(c). Fix (a): decrement candidates are restricted to
+        components with v[i] >= 1 (FORMAL_MODEL.md §4.4, 2026-12-27).
+        """
+        beliefs = [0.5 / 255, 1.5 / 255, 1.5 / 255]
+        u = 251.5 / 255
+        base_rates = [1 / 3, 1 / 3, 1 / 3]
+
+        beliefs_q, u_q, base_rates_q = quantize_multinomial(
+            beliefs, u, base_rates, precision=8
+        )
+
+        assert beliefs_q == [0, 1, 2], f"beliefs_q = {beliefs_q}"
+        assert u_q == 252
+        assert sum(beliefs_q) + u_q == 255
+        assert all(b_q >= 0 for b_q in beliefs_q)
+
+    def test_multinomial_projection_half_quantum_tie_base_rates(self):
+        """Regression: the same half-quantum tie in the base-rate path.
+
+        Base rates (0.5, 1.5, 1.5, 251.5)/255 previously produced
+        base_rates_q[0] = -1. The eligibility restriction applies at
+        both projection sites.
+        """
+        beliefs = [0.25, 0.25, 0.25, 0.25]
+        u = 0.0
+        base_rates = [0.5 / 255, 1.5 / 255, 1.5 / 255, 251.5 / 255]
+
+        beliefs_q, u_q, base_rates_q = quantize_multinomial(
+            beliefs, u, base_rates, precision=8
+        )
+
+        assert base_rates_q == [0, 1, 2, 252], (
+            f"base_rates_q = {base_rates_q}"
+        )
+        assert sum(base_rates_q) == 255
+        assert all(a_q >= 0 for a_q in base_rates_q)
+
+
+@st.composite
+def half_integer_compositions(draw, m, total_half):
+    """Random compositions of total_half into m non-negative parts.
+
+    Parts are half-units: scaled values part/2 sit exactly on the
+    half-quantum grid, maximizing exact round-half-to-even ties.
+    """
+    cuts = sorted(
+        draw(
+            st.lists(
+                st.integers(min_value=0, max_value=total_half),
+                min_size=m - 1,
+                max_size=m - 1,
+            )
+        )
+    )
+    parts = []
+    prev = 0
+    for c in cuts:
+        parts.append(c - prev)
+        prev = c
+    parts.append(total_half - prev)
+    return parts
+
+
+class TestMultinomialProjectionProperty:
+    """Hypothesis property tests for the integer simplex projection."""
+
+    @given(
+        precision=st.sampled_from([8, 16]),
+        k=st.integers(min_value=1, max_value=8),
+        data=st.data(),
+    )
+    @settings(max_examples=300)
+    def test_projection_nonnegative_and_exact_on_half_integer_grid(
+        self, precision, k, data
+    ):
+        """Property: on tie-heavy half-integer inputs, the projection
+        yields sum = M exactly and 0 <= component <= M throughout,
+        for beliefs + u and for base rates (Theorem 3(a) and 3(c)).
+        """
+        mv = (1 << precision) - 1
+        bu_parts = data.draw(half_integer_compositions(k + 1, 2 * mv))
+        br_parts = data.draw(half_integer_compositions(k, 2 * mv))
+
+        beliefs = [(p / 2) / mv for p in bu_parts[:k]]
+        u = (bu_parts[k] / 2) / mv
+        base_rates = [(p / 2) / mv for p in br_parts]
+
+        beliefs_q, u_q, base_rates_q = quantize_multinomial(
+            beliefs, u, base_rates, precision=precision
+        )
+
+        assert sum(beliefs_q) + u_q == mv
+        assert all(0 <= b_q <= mv for b_q in beliefs_q)
+        assert 0 <= u_q <= mv
+        assert sum(base_rates_q) == mv
+        assert all(0 <= a_q <= mv for a_q in base_rates_q)
+
 
 # ---------------------------------------------------------------------------
 # 7. Precision modes — 8, 16, 32-bit

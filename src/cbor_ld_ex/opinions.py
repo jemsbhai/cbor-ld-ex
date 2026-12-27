@@ -233,8 +233,15 @@ def quantize_multinomial(
     # Step 3-4: Distribute corrections by fractional-part rank
     if excess > 0:
         # Over-budget: decrement components that rounded up the most
-        # Sort by frac DESCENDING, lower index wins ties
-        ranked = sorted(range(len(v)), key=lambda i: (-fracs[i], i))
+        # Sort by frac DESCENDING, lower index wins ties.
+        # Only components with v[i] >= 1 are eligible for decrement:
+        # under round-half-to-even a component with x * mv = 0.5 has
+        # frac 0.5 but v = 0, and decrementing it would yield -1
+        # (Theorem 3(iii)). At least 2 * excess components are eligible.
+        ranked = sorted(
+            (i for i in range(len(v)) if v[i] >= 1),
+            key=lambda i: (-fracs[i], i),
+        )
         for j in range(excess):
             v[ranked[j]] -= 1
     elif excess < 0:
@@ -254,7 +261,12 @@ def quantize_multinomial(
     br_excess = sum(base_rates_v) - mv
 
     if br_excess > 0:
-        ranked = sorted(range(k), key=lambda i: (-br_fracs[i], i))
+        # Same eligibility rule as the beliefs projection above:
+        # only components with base_rates_v[i] >= 1 may be decremented.
+        ranked = sorted(
+            (i for i in range(k) if base_rates_v[i] >= 1),
+            key=lambda i: (-br_fracs[i], i),
+        )
         for j in range(br_excess):
             base_rates_v[ranked[j]] -= 1
     elif br_excess < 0:

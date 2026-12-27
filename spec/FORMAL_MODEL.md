@@ -381,10 +381,13 @@ Step 3: Compute the fractional parts of each pre-rounding value:
           frac[i] = (x_i · M) − floor(x_i · M)   for each component x_i
 
 Step 4: IF excess > 0 (over-budget — need to subtract):
-          Sort components by frac[i] DESCENDING (largest roundup first).
-          Tie-breaker: if frac[i] == frac[j], the component with LOWER index
-          is prioritized. The uncertainty component û has index k+1.
-          Decrement the top `excess` components by 1, each at most once.
+          Sort the components with v[i] ≥ 1 by frac[i] DESCENDING
+          (largest roundup first). Tie-breaker: if frac[i] == frac[j], the
+          component with LOWER index is prioritized. The uncertainty
+          component û has index k+1. Decrement the top `excess` components
+          by 1, each at most once. Components with v[i] = 0 are never
+          decremented; there are always at least `excess` components with
+          v[i] ≥ 1 (see property (iii)).
 
         IF excess < 0 (under-budget — need to add):
           Sort components by frac[i] ASCENDING (largest rounddown first).
@@ -400,7 +403,7 @@ Step 5: Assign: b̂ᵢ = v[i] for i=1..k, û = v[k+1].
 
 **(ii)** Components that rounded up the most are corrected first, minimizing total distortion.
 
-**(iii)** No component goes negative: when excess > 0, we only decrement components that rounded UP (frac ≥ 0.5), meaning their quantized value is ≥ 1 (since round(x·M) ≥ 1 when x·M ≥ 0.5, which is true for any x > 0 at reasonable precision). Decrementing from ≥ 1 yields ≥ 0.
+**(iii)** No component goes negative: when excess > 0, we only decrement components with v[i] ≥ 1, so decrementing yields ≥ 0. Enough such components always exist: the excess is the sum of the individual rounding errors e_i = v[i] − x_i · M, each at most +0.5, so at least 2 · excess components have e_i > 0, and every component with e_i > 0 has v[i] ≥ 1. Note that frac[i] ≥ 0.5 alone does NOT imply v[i] ≥ 1: under round-half-to-even (Definition 9), a component with x_i · M = 0.5 exactly has frac[i] = 0.5 but v[i] = 0. An earlier draft of this property relied on round(x·M) ≥ 1 whenever x·M ≥ 0.5, which is false at the exact tie x·M = 0.5.
 
 **(iv)** The algorithm terminates in O(k log k) time (dominated by the sort). No iterative loop.
 
@@ -408,7 +411,7 @@ Step 5: Assign: b̂ᵢ = v[i] for i=1..k, û = v[k+1].
 
 This replaces the iterative decrement loop from v0.4.1, which had a flaw: fractional parts are static, so the loop always targeted the same component, potentially driving it negative for k > 2.
 
-*Proof:* The excess is bounded by `⌊(k+1)/2⌋` (each of k+1 roundings contributes at most +0.5). The projection applies exactly |excess| corrections of ±1 to distinct components, restoring the sum. Non-negativity holds by property (iii). ∎
+*Proof:* The excess is bounded by `⌊(k+1)/2⌋` (each of k+1 roundings contributes at most +0.5). The bound is unchanged under round-half-to-even: ties still contribute exactly ±0.5. The projection applies exactly |excess| corrections of ±1 to distinct components, restoring the sum. Non-negativity holds by property (iii). ∎
 
 **Wire format for multinomial opinions:**
 
