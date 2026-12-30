@@ -382,7 +382,7 @@ Step 3: Compute the fractional parts of each pre-rounding value:
 
 Step 4: IF excess > 0 (over-budget — need to subtract):
           Sort the components with v[i] ≥ 1 by frac[i] DESCENDING
-          (largest roundup first). Tie-breaker: if frac[i] == frac[j], the
+          (largest fractional part first). Tie-breaker: if frac[i] == frac[j], the
           component with LOWER index is prioritized. The uncertainty
           component û has index k+1. Decrement the top `excess` components
           by 1, each at most once. Components with v[i] = 0 are never
@@ -390,7 +390,7 @@ Step 4: IF excess > 0 (over-budget — need to subtract):
           v[i] ≥ 1 (see property (iii)).
 
         IF excess < 0 (under-budget — need to add):
-          Sort components by frac[i] ASCENDING (largest rounddown first).
+          Sort components by frac[i] ASCENDING (smallest fractional part first).
           Tie-breaker: same lower-index-first rule.
           Increment the top |excess| components by 1, each at most once.
 
@@ -401,7 +401,7 @@ Step 5: Assign: b̂ᵢ = v[i] for i=1..k, û = v[k+1].
 
 **(i)** Each component is adjusted by at most ±1. No component is adjusted twice.
 
-**(ii)** Components that rounded up the most are corrected first, minimizing total distortion.
+**(ii)** Corrections are ordered by fractional part alone: decrements take the largest frac[i] first and increments the smallest, the lower index winning ties. Measured by rounding amounts, this corrects the components that rounded up by the least first (roundup amount 1 − frac[i]) and the components that rounded down by the least first (rounddown amount frac[i]). The ordering is a fixed deterministic rule; it does not minimize total distortion.
 
 **(iii)** No component goes negative: when excess > 0, we only decrement components with v[i] ≥ 1, so decrementing yields ≥ 0. Enough such components always exist: the excess is the sum of the individual rounding errors e_i = v[i] − x_i · M, each at most +0.5, so at least 2 · excess components have e_i > 0, and every component with e_i > 0 has v[i] ≥ 1. Note that frac[i] ≥ 0.5 alone does NOT imply v[i] ≥ 1: under round-half-to-even (Definition 9), a component with x_i · M = 0.5 exactly has frac[i] = 0.5 but v[i] = 0. An earlier draft of this property relied on round(x·M) ≥ 1 whenever x·M ≥ 0.5, which is false at the exact tie x·M = 0.5. When excess < 0, no component exceeds M: increments reach only components with frac[i] ≤ 0.5, and a component with v[i] = M forces excess = 0.
 
